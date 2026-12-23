@@ -1,6 +1,13 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import { getAnalytics } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-analytics.js";
 import {
+  getAuth,
+  signInWithEmailAndPassword,
+  signOut,
+  onAuthStateChanged,
+  updatePassword,
+} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import {
   getFirestore,
   collection,
   doc,
@@ -31,6 +38,7 @@ try {
   // Analytics may be blocked in some browsers
 }
 const db = getFirestore(app);
+const auth = getAuth(app);
 
 const DEFAULT_ADMIN_CRED = {
   id: "sojal-owner",
@@ -206,6 +214,22 @@ async function initFirestore() {
     console.error("Firestore init error:", err);
     showToast("Could not connect to database. Check Firestore rules.");
   }
+
+  // Listen for Firebase Auth state (Admin Login / Logout)
+  onAuthStateChanged(auth, (fbUser) => {
+    if (fbUser) {
+      session = {
+        role: "admin",
+        id: fbUser.uid,
+        name: fbUser.email || "Owner (Sojal Pharmacy)",
+        createdAt: Date.now(),
+      };
+      applyRoleMode();
+    } else if (session?.role === "admin") {
+      session = null;
+      applyRoleMode();
+    }
+  });
 
   // Real-time listeners
   onSnapshot(doc(db, "storeConfig", "info"), (snap) => {
@@ -750,12 +774,18 @@ document.getElementById("openOrderCartBtn").addEventListener("click", () => {
 });
 document.getElementById("placeOrderBtn").addEventListener("click", placeCustomerOrder);
 
-document.getElementById("logoutBtn").addEventListener("click", () => {
+document.getElementById("logoutBtn").addEventListener("click", async () => {
+  if (auth.currentUser) {
+    await signOut(auth);
+  }
   session = null;
   applyRoleMode();
   showToast("Logged out successfully.");
 });
-document.getElementById("switchToPublicBtn").addEventListener("click", () => {
+document.getElementById("switchToPublicBtn").addEventListener("click", async () => {
+  if (auth.currentUser) {
+    await signOut(auth);
+  }
   session = null;
   applyRoleMode();
   showToast("Switched back to Public View.");
@@ -765,29 +795,22 @@ document.getElementById("openChangePassBtn").addEventListener("click", () => ope
 
 document.getElementById("changePassForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  if (!isAdmin()) return;
-  const currentPass = document.getElementById("cpCurrentPass").value;
-  const newId = document.getElementById("cpNewId").value.trim();
+  if (!isAdmin() || !auth.currentUser) return showToast("Please login as Admin first.");
   const newPass = document.getElementById("cpNewPass").value;
   const confirmPass = document.getElementById("cpConfirmPass").value;
 
-  const salt = ADMIN_CRED.salt || DEFAULT_ADMIN_CRED.salt;
-  const expectedHash = ADMIN_CRED.passHash || (await hashPassword(DEFAULT_ADMIN_INIT_PASS, salt));
-  const currentHash = await hashPassword(currentPass, salt);
-  if (currentHash !== expectedHash) return showToast("Current password is incorrect.");
   if (newPass !== confirmPass) return showToast("New passwords do not match.");
+  if (newPass.length < 6) return showToast("Password must be at least 6 characters.");
 
-  const nextSalt = generateSalt();
-  ADMIN_CRED = {
-    id: newId || ADMIN_CRED.id,
-    salt: nextSalt,
-    passHash: await hashPassword(newPass, nextSalt),
-    name: ADMIN_CRED.name,
-  };
-  await setDoc(doc(db, "storeConfig", "admin"), ADMIN_CRED);
-  e.target.reset();
-  closeModal("changePassModal");
-  showToast("Admin ID & Password updated!");
+  try {
+    await updatePassword(auth.currentUser, newPass);
+    e.target.reset();
+    closeModal("changePassModal");
+    showToast("Admin password updated in Firebase Auth!");
+  } catch (err) {
+    console.error("Password update error:", err);
+    showToast("Please logout, login again, and retry password change.");
+  }
 });
 
 document.getElementById("loginForm").addEventListener("submit", async (e) => {
@@ -800,19 +823,19 @@ document.getElementById("loginForm").addEventListener("submit", async (e) => {
   const id = document.getElementById("loginId").value.trim();
   const pass = document.getElementById("loginPass").value;
 
-  const adminSalt = ADMIN_CRED.salt || DEFAULT_ADMIN_CRED.salt;
-  const adminExpected = ADMIN_CRED.passHash || (await hashPassword(DEFAULT_ADMIN_INIT_PASS, adminSalt));
-  const adminGiven = await hashPassword(pass, adminSalt);
-
-  if (id.toLowerCase() === String(ADMIN_CRED.id || "").toLowerCase() && adminGiven === adminExpected) {
-    failedLoginAttempts = 0;
-    lockoutUntil = 0;
-    session = { role: "admin", id: ADMIN_CRED.id, name: ADMIN_CRED.name, createdAt: Date.now() };
-    e.target.reset();
-    closeModal("authModal");
-    applyRoleMode();
-    showToast("Owner Admin Mode enabled!");
-    return;
+  // Admin Login via Firebase Authentication (Email / Password)
+  if (id.includes("@")) {
+    try {
+      await signInWithEmailAndPassword(auth, id, pass);
+      failedLoginAttempts = 0;
+      lockoutUntil = 0;
+      e.target.reset();
+      closeModal("authModal");
+      showToast("Owner Admin Mode enabled!");
+      return;
+    } catch {
+      // Fall through to customer check or error message
+    }
   }
 
   const user = users.find((u) => String(u.phone || "").toLowerCase() === id.toLowerCase());
