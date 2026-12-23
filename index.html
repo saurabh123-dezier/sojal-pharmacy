@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="no-referrer" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; script-src 'self' 'unsafe-inline'; connect-src 'self';" />
+  <title>Sojal Pharmacy &amp; HealthCare — Medical Store &amp; Billing</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css?v=4" />
+</head>
+<body class="mode-public">
+  <!-- Top Offer Ribbon (Soft Mint) -->
+  <div class="offer-ribbon">
+    <div class="container offer-ribbon-inner">
+      <span class="offer-badge">SPECIAL OFFER</span>
+      <span>Flat <strong>10% OFF</strong> on all wellness &amp; daily healthcare essentials. Free BP checkup on every visit!</span>
+    </div>
+  </div>
+
+  <!-- Header / Navigation -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#home" class="brand" aria-label="Sojal Pharmacy & HealthCare Home">
+        <span class="brand-logo" aria-hidden="true">
+          <svg width="40" height="40" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect width="40" height="40" rx="10" fill="#0F766E" />
+            <rect x="16" y="8" width="8" height="24" rx="2.5" fill="#FFFFFF" />
+            <rect x="8" y="16" width="24" height="8" rx="2.5" fill="#FFFFFF" />
+            <circle cx="20" cy="20" r="3" fill="#0F766E" />
+          </svg>
+        </span>
+        <span class="brand-text">
+          <span class="brand-name">Sojal Pharmacy</span>
+          <span class="brand-sub">&amp; HealthCare</span>
+        </span>
+      </a>
+
+      <nav class="main-nav" aria-label="Primary Navigation">
+        <a href="#compliance">Licence &amp; Pharmacist</a>
+        <a href="#medicines">Medicines</a>
+        <a href="#my-orders" class="customer-only">My Orders</a>
+        <a href="#billing" class="admin-only">Billing POS</a>
+        <a href="#orders-admin" class="admin-only">Customer Orders</a>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" class="btn btn-outline btn-sm" id="openOrderCartBtn">
+          Cart (<span id="customerCartCount">0</span>)
+        </button>
+        <button type="button" class="btn btn-primary btn-sm" id="openAuthBtn">Login / Sign Up</button>
+        <button type="button" class="btn btn-outline btn-sm" id="logoutBtn" hidden>Logout</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="home">
+    <!-- Admin Mode Banner -->
+    <div class="admin-banner admin-only">
+      <div class="container admin-banner-inner">
+        <span><strong>Owner Admin Mode Active:</strong> You can edit licence/pharmacist details &amp; photos, add/remove medicines, manage billing, and view customer orders.</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-outline btn-sm" id="openChangePassBtn">Change Password</button>
+          <button type="button" class="btn btn-outline btn-sm" id="switchToPublicBtn">Logout Admin</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Hero Section -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-content">
+          <div class="hero-tag">Trusted Retail Medical Store &amp; Healthcare</div>
+          <h1>Quality Medicines, Honest Prices &amp; Easy Online Orders</h1>
+          <p class="hero-desc">
+            Welcome to <strong>Sojal Pharmacy &amp; HealthCare</strong>. View our verified drug licence details,
+            registered pharmacist information, medicine prices, and create your customer ID to place orders online.
+          </p>
+          <div class="hero-buttons">
+            <a href="#medicines" class="btn btn-primary">Browse Medicines &amp; Order</a>
+            <a href="#compliance" class="btn btn-outline">View Licence &amp; Pharmacist</a>
+          </div>
+          <div class="hero-stats admin-only">
+            <div class="stat-item">
+              <strong id="statTotalMeds">0</strong>
+              <span>Medicines in Stock</span>
+            </div>
+            <div class="stat-item">
+              <strong id="statTotalQty">0</strong>
+              <span>Total Units</span>
+            </div>
+            <div class="stat-item">
+              <strong id="statPendingOrders">0</strong>
+              <span>Pending Orders</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-offer-card">
+          <div class="offer-card-badge">Monthly Health Offer</div>
+          <h2>Save up to 15% on Chronic Care &amp; Vitamins</h2>
+          <p>Create your free customer account to order genuine medicines online for quick store pickup or local delivery.</p>
+          <ul class="offer-list">
+            <li>100% Genuine &amp; Batch-Verified Medicines</li>
+            <li>Transparent MRP &amp; Verified Drug Licence</li>
+            <li>Guidance by Registered Pharmacist</li>
+          </ul>
+          <a href="#medicines" class="btn btn-primary btn-full">Order Medicines Now</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Published Compliance Info: Drug Licence & Registered Pharmacist (Visible to All) -->
+    <section id="compliance" class="section section-alt">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <h2>Drug Licence &amp; Registered Pharmacist</h2>
+            <p>Mandatory published information for Sojal Pharmacy &amp; HealthCare premises.</p>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm admin-only" id="editStoreInfoBtn">
+            Edit Details &amp; Photos
+          </button>
+        </div>
+
+        <div class="info-grid">
+          <article class="info-card">
+            <div class="info-media">
+              <img id="displayDlPhoto" class="info-photo" alt="Drug Licence Certificate" hidden />
+              <div id="displayDlPlaceholder" class="info-icon" aria-hidden="true">DL</div>
+            </div>
+            <div class="info-body">
+              <span class="info-label">Drug Licence Number</span>
+              <h3 id="displayDlNumber">DL-UP-20B/2025/004812 &amp; 21B/2025/004813</h3>
+              <p class="info-meta">Valid Until: <strong id="displayDlValid">31 Dec 2030</strong></p>
+              <div class="info-divider"></div>
+              <span class="info-label">Licence Parishar Ka Pata (Licensed Premises Address)</span>
+              <p class="info-address" id="displayAddress">
+                Shop No. 12, Ground Floor, Main Market Road, Near City Hospital, Lucknow, Uttar Pradesh - 226001
+              </p>
+            </div>
+          </article>
+
+          <article class="info-card">
+            <div class="info-media">
+              <img id="displayPharmPhoto" class="info-photo" alt="Registered Pharmacist" hidden />
+              <div id="displayPharmPlaceholder" class="info-icon" aria-hidden="true">RP</div>
+            </div>
+            <div class="info-body">
+              <span class="info-label">Registered Pharmacist Ki Jankari</span>
+              <h3 id="displayPharmName">Mr. Sojal Verma</h3>
+              <p class="info-meta">Registration No.: <strong id="displayPharmReg">UPPC-104829</strong></p>
+              <p class="info-meta">Qualification: <strong id="displayPharmQual">B.Pharm (Registered Pharmacist)</strong></p>
+              <p class="info-meta">Contact: <strong id="displayPhone">+91 98765 43210</strong></p>
+              <p class="info-meta">Timing: <strong id="displayTiming">Mon–Sun: 8:00 AM – 10:00 PM</strong></p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Medicines Catalog (Public sees only Name, Category, Price & Order button; Admin sees Stock, Batch, Add/Remove) -->
+    <section id="medicines" class="section">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <h2>Medicines &amp; Prices</h2>
+            <p class="public-only">Browse available medicines and add them to your cart to place an order.</p>
+            <p class="admin-only">Manage inventory: add new medicines, remove items, view stock levels, or add to counter bill.</p>
+          </div>
+          <button type="button" class="btn btn-primary admin-only" id="openAddMedBtn">+ Add Medicine</button>
+        </div>
+
+        <div class="toolbar">
+          <input type="search" id="stockSearch" class="input" placeholder="Search medicine name or category..." />
+          <select id="stockCategoryFilter" class="input select-sm" aria-label="Filter by category">
+            <option value="ALL">All Categories</option>
+            <option value="Tablet">Tablet</option>
+            <option value="Capsule">Capsule</option>
+            <option value="Syrup">Syrup</option>
+            <option value="Injection">Injection</option>
+            <option value="Ointment">Ointment</option>
+            <option value="Supplement">Supplement</option>
+            <option value="Healthcare">Healthcare</option>
+          </select>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table" id="stockTable">
+            <thead>
+              <tr>
+                <th>Medicine Name</th>
+                <th>Category</th>
+                <th class="admin-only">Batch / Expiry</th>
+                <th>Price / MRP (&#8377;)</th>
+                <th class="admin-only">GST</th>
+                <th class="admin-only">Stock Qty</th>
+                <th class="text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="stockTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Customer's Own Orders Section -->
+    <section id="my-orders" class="section section-alt customer-only">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <h2>My Orders</h2>
+            <p>Track the status of your medicine orders.</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Order ID</th>
+                <th>Date</th>
+                <th>Items</th>
+                <th>Total (&#8377;)</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="myOrdersBody">
+              <tr><td colspan="5" class="empty-cell">No orders placed yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ADMIN ONLY: Billing Software (POS) Section -->
+    <section id="billing" class="section section-alt admin-only">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <h2>Billing Software (POS)</h2>
+            <p>Owner only: create customer invoices. Stock updates automatically.</p>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" id="clearBillBtn">Clear Current Bill</button>
+        </div>
+
+        <div class="billing-grid">
+          <div class="panel">
+            <h3 class="panel-title">Patient / Customer Details</h3>
+            <div class="form-grid-3">
+              <div class="field">
+                <label for="custName">Customer Name</label>
+                <input type="text" id="custName" class="input" placeholder="e.g. Rajesh Kumar" />
+              </div>
+              <div class="field">
+                <label for="custPhone">Mobile Number</label>
+                <input type="tel" id="custPhone" class="input" placeholder="10-digit number" />
+              </div>
+              <div class="field">
+                <label for="doctorName">Doctor Name (Optional)</label>
+                <input type="text" id="doctorName" class="input" placeholder="e.g. Dr. A. Sharma" />
+              </div>
+            </div>
+
+            <div class="quick-add-row">
+              <div class="field flex-grow">
+                <label for="billMedSelect">Add Medicine to Bill</label>
+                <select id="billMedSelect" class="input"></select>
+              </div>
+              <div class="field qty-field">
+                <label for="billMedQty">Qty</label>
+                <input type="number" id="billMedQty" class="input" min="1" value="1" />
+              </div>
+              <button type="button" class="btn btn-primary" id="addToBillBtn">Add Item</button>
+            </div>
+
+            <div class="table-wrap compact">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Item</th>
+                    <th>Price (&#8377;)</th>
+                    <th>Qty</th>
+                    <th>GST</th>
+                    <th>Total (&#8377;)</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="billCartBody">
+                  <tr><td colspan="6" class="empty-cell">No items added to bill yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel summary-panel">
+            <h3 class="panel-title">Invoice Summary</h3>
+            <div class="field">
+              <label for="billDiscount">Discount (%)</label>
+              <input type="number" id="billDiscount" class="input" min="0" max="50" value="0" />
+            </div>
+            <div class="field">
+              <label for="paymentMode">Payment Mode</label>
+              <select id="paymentMode" class="input">
+                <option value="Cash">Cash</option>
+                <option value="UPI">UPI / PhonePe / GPay</option>
+                <option value="Card">Debit / Credit Card</option>
+              </select>
+            </div>
+            <div class="summary-lines">
+              <div class="summary-line"><span>Subtotal</span><strong id="sumSubtotal">&#8377;0.00</strong></div>
+              <div class="summary-line"><span>Discount</span><strong id="sumDiscount">-&#8377;0.00</strong></div>
+              <div class="summary-line"><span>GST (Included)</span><strong id="sumGst">&#8377;0.00</strong></div>
+              <div class="summary-line grand-total"><span>Grand Total</span><strong id="sumTotal">&#8377;0.00</strong></div>
+            </div>
+            <button type="button" class="btn btn-primary btn-full" id="generateBillBtn">Generate &amp; Print Bill</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ADMIN ONLY: Customer Orders Management -->
+    <section id="orders-admin" class="section admin-only">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <h2>Customer Orders</h2>
+            <p>Orders placed by registered customers on your website.</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Order ID</th>
+                <th>Customer</th>
+                <th>Address / Phone</th>
+                <th>Items</th>
+                <th>Total (&#8377;)</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="adminOrdersBody">
+              <tr><td colspan="6" class="empty-cell">No customer orders yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ADMIN ONLY: Saved Bill History -->
+    <section id="history" class="section section-alt admin-only">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <h2>Recent Bills</h2>
+            <p>Saved counter invoice history.</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Invoice No.</th>
+                <th>Date</th>
+                <th>Customer</th>
+                <th>Items</th>
+                <th>Payment</th>
+                <th>Total (&#8377;)</th>
+                <th class="text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="historyTableBody">
+              <tr><td colspan="7" class="empty-cell">No bills generated yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>Sojal Pharmacy &amp; HealthCare</strong>
+        <p id="footerAddress">Shop No. 12, Ground Floor, Main Market Road, Lucknow - 226001</p>
+      </div>
+      <div class="footer-right">
+        <p>Drug Licence: <strong id="footerDl">DL-UP-20B/2025/004812</strong></p>
+        <p>&copy; 2026 Sojal Pharmacy &amp; HealthCare. All rights reserved.</p>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Modal: Login / Sign Up (Customer & Owner) -->
+  <div class="modal-backdrop" id="authModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+      <div class="modal-header">
+        <h3 id="authTitle">Account Login / Sign Up</h3>
+        <button type="button" class="modal-close" data-close="authModal" aria-label="Close">&times;</button>
+      </div>
+
+      <div class="tab-bar">
+        <button type="button" class="tab-btn active" data-tab="loginTab">Login</button>
+        <button type="button" class="tab-btn" data-tab="signupTab">Create Customer ID</button>
+      </div>
+
+      <form id="loginForm" class="modal-form tab-panel" data-panel="loginTab">
+        <div class="field">
+          <label for="loginId">Mobile / Email *</label>
+          <input type="text" id="loginId" class="input" required placeholder="Enter your mobile or email" />
+        </div>
+        <div class="field">
+          <label for="loginPass">Password *</label>
+          <input type="password" id="loginPass" class="input" required placeholder="Enter password" />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-outline" data-close="authModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Login</button>
+        </div>
+      </form>
+
+      <form id="signupForm" class="modal-form tab-panel" data-panel="signupTab" hidden>
+        <div class="field">
+          <label for="suName">Full Name *</label>
+          <input type="text" id="suName" class="input" required placeholder="e.g. Priya Sharma" />
+        </div>
+        <div class="field">
+          <label for="suPhone">Mobile Number or Email *</label>
+          <input type="text" id="suPhone" class="input" required placeholder="e.g. 9876543210" />
+        </div>
+        <div class="field">
+          <label for="suAddress">Delivery Address *</label>
+          <textarea id="suAddress" class="input" rows="2" required placeholder="House/Street, Area, City"></textarea>
+        </div>
+        <div class="field">
+          <label for="suPass">Create Password *</label>
+          <input type="password" id="suPass" class="input" required placeholder="Min 4 characters" minlength="4" />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-outline" data-close="authModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Create ID &amp; Login</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Customer Order Cart -->
+  <div class="modal-backdrop" id="orderCartModal" hidden>
+    <div class="modal-card modal-wide" role="dialog" aria-modal="true" aria-labelledby="orderCartTitle">
+      <div class="modal-header">
+        <h3 id="orderCartTitle">Your Medicine Order Cart</h3>
+        <button type="button" class="modal-close" data-close="orderCartModal" aria-label="Close">&times;</button>
+      </div>
+      <div id="orderCartContent"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" data-close="orderCartModal">Continue Shopping</button>
+        <button type="button" class="btn btn-primary" id="placeOrderBtn">Place Order</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Add Medicine (Admin) -->
+  <div class="modal-backdrop" id="addMedModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="addMedTitle">
+      <div class="modal-header">
+        <h3 id="addMedTitle">Add New Medicine to Stock</h3>
+        <button type="button" class="modal-close" data-close="addMedModal" aria-label="Close">&times;</button>
+      </div>
+      <form id="addMedForm" class="modal-form">
+        <div class="field">
+          <label for="medName">Medicine Name *</label>
+          <input type="text" id="medName" class="input" required placeholder="e.g. Paracetamol 650mg" />
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="medCategory">Category *</label>
+            <select id="medCategory" class="input">
+              <option value="Tablet">Tablet</option>
+              <option value="Capsule">Capsule</option>
+              <option value="Syrup">Syrup</option>
+              <option value="Injection">Injection</option>
+              <option value="Ointment">Ointment</option>
+              <option value="Supplement">Supplement</option>
+              <option value="Healthcare">Healthcare</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="medBatch">Batch No. *</label>
+            <input type="text" id="medBatch" class="input" required placeholder="e.g. SP2604" />
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="medExpiry">Expiry (MM/YYYY) *</label>
+            <input type="text" id="medExpiry" class="input" required placeholder="e.g. 08/2028" />
+          </div>
+          <div class="field">
+            <label for="medPrice">MRP (&#8377;) *</label>
+            <input type="number" id="medPrice" class="input" step="0.01" min="1" required placeholder="e.g. 32.00" />
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="medQty">Stock Qty *</label>
+            <input type="number" id="medQty" class="input" min="1" required placeholder="e.g. 50" />
+          </div>
+          <div class="field">
+            <label for="medGst">GST Rate (%)</label>
+            <select id="medGst" class="input">
+              <option value="0">0%</option>
+              <option value="5">5%</option>
+              <option value="12" selected>12%</option>
+              <option value="18">18%</option>
+            </select>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-outline" data-close="addMedModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Medicine</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Edit Store Licence & Pharmacist Info + Photo Uploads (Admin) -->
+  <div class="modal-backdrop" id="storeInfoModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="storeInfoTitle">
+      <div class="modal-header">
+        <h3 id="storeInfoTitle">Update Licence, Pharmacist &amp; Photos</h3>
+        <button type="button" class="modal-close" data-close="storeInfoModal" aria-label="Close">&times;</button>
+      </div>
+      <form id="storeInfoForm" class="modal-form">
+        <div class="field">
+          <label for="inputDlNumber">Drug Licence Number *</label>
+          <input type="text" id="inputDlNumber" class="input" required />
+        </div>
+        <div class="field">
+          <label for="inputDlValid">Licence Valid Until</label>
+          <input type="text" id="inputDlValid" class="input" />
+        </div>
+        <div class="field">
+          <label for="inputDlPhoto">Upload Drug Licence Photo (JPG/PNG)</label>
+          <input type="file" id="inputDlPhoto" class="input" accept="image/*" />
+        </div>
+        <div class="field">
+          <label for="inputAddress">Licensed Premises Address *</label>
+          <textarea id="inputAddress" class="input" rows="2" required></textarea>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="inputPharmName">Registered Pharmacist Name *</label>
+            <input type="text" id="inputPharmName" class="input" required />
+          </div>
+          <div class="field">
+            <label for="inputPharmReg">Registration No. *</label>
+            <input type="text" id="inputPharmReg" class="input" required />
+          </div>
+        </div>
+        <div class="field">
+          <label for="inputPharmPhoto">Upload Registered Pharmacist Photo (JPG/PNG)</label>
+          <input type="file" id="inputPharmPhoto" class="input" accept="image/*" />
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="inputPharmQual">Qualification</label>
+            <input type="text" id="inputPharmQual" class="input" />
+          </div>
+          <div class="field">
+            <label for="inputPhone">Store Phone</label>
+            <input type="text" id="inputPhone" class="input" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="inputTiming">Store Timing</label>
+          <input type="text" id="inputTiming" class="input" />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-outline" data-close="storeInfoModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Details</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Printable Invoice (Admin) -->
+  <div class="modal-backdrop" id="invoiceModal" hidden>
+    <div class="modal-card modal-wide" role="dialog" aria-modal="true" aria-labelledby="invoiceModalTitle">
+      <div class="modal-header no-print">
+        <h3 id="invoiceModalTitle">Tax Invoice Preview</h3>
+        <button type="button" class="modal-close" data-close="invoiceModal" aria-label="Close">&times;</button>
+      </div>
+      <div id="invoicePrintArea" class="invoice-sheet"></div>
+      <div class="modal-actions no-print">
+        <button type="button" class="btn btn-outline" data-close="invoiceModal">Close</button>
+        <button type="button" class="btn btn-primary" onclick="window.print()">Print Invoice</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Change Admin Password (Owner Only) -->
+  <div class="modal-backdrop" id="changePassModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="changePassTitle">
+      <div class="modal-header">
+        <h3 id="changePassTitle">Change Admin ID &amp; Password</h3>
+        <button type="button" class="modal-close" data-close="changePassModal" aria-label="Close">&times;</button>
+      </div>
+      <form id="changePassForm" class="modal-form">
+        <div class="field">
+          <label for="cpCurrentPass">Current Password *</label>
+          <input type="password" id="cpCurrentPass" class="input" required placeholder="Enter current password" />
+        </div>
+        <div class="field">
+          <label for="cpNewId">New Admin ID (optional)</label>
+          <input type="text" id="cpNewId" class="input" placeholder="Leave blank to keep current ID" />
+        </div>
+        <div class="field">
+          <label for="cpNewPass">New Password *</label>
+          <input type="password" id="cpNewPass" class="input" required minlength="4" placeholder="Enter new password" />
+        </div>
+        <div class="field">
+          <label for="cpConfirmPass">Confirm New Password *</label>
+          <input type="password" id="cpConfirmPass" class="input" required minlength="4" placeholder="Re-enter new password" />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-outline" data-close="changePassModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save New Password</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
