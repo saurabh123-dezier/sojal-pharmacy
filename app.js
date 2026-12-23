@@ -319,11 +319,15 @@ function renderStock() {
     return matchCat && matchText;
   });
 
+  const isSearching = Boolean(queryText) || cat !== "ALL";
+  const visibleMeds = isSearching ? filtered : filtered.slice(0, 15);
+  const hiddenCount = filtered.length - visibleMeds.length;
+
   const tbody = document.getElementById("stockTableBody");
-  if (filtered.length === 0) {
+  if (visibleMeds.length === 0) {
     tbody.innerHTML = `<tr><td colspan="7" class="empty-cell">No matching medicines found.</td></tr>`;
   } else {
-    tbody.innerHTML = filtered
+    const rowsHtml = visibleMeds
       .map((m) => {
         const pillClass = m.qty === 0 ? "qty-pill out" : m.qty <= 10 ? "qty-pill low" : "qty-pill";
         const pillText = m.qty === 0 ? "Out of Stock" : `${m.qty} units`;
@@ -351,6 +355,11 @@ function renderStock() {
         `;
       })
       .join("");
+    const hintRow =
+      hiddenCount > 0
+        ? `<tr><td colspan="7" class="empty-cell">Showing 15 of ${filtered.length} medicines. Search above to find more.</td></tr>`
+        : "";
+    tbody.innerHTML = rowsHtml + hintRow;
   }
 
   document.getElementById("statTotalMeds").textContent = medicines.length;
