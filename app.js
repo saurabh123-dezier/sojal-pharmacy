@@ -1,53 +1,54 @@
-const STORAGE_KEYS = {
-  medicines: "sojal_pharmacy_medicines_v1",
-  bills: "sojal_pharmacy_bills_v1",
-  storeInfo: "sojal_pharmacy_store_info_v2",
-  users: "sojal_pharmacy_users_v1",
-  orders: "sojal_pharmacy_orders_v1",
-  session: "sojal_pharmacy_session_v1",
-  adminCred: "sojal_pharmacy_admin_cred_v1",
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import { getAnalytics } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-analytics.js";
+import {
+  getFirestore,
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  onSnapshot,
+  query,
+  orderBy,
+} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAvFcVhcJqYdGlrF476gqZmR6XjpL8Un-I",
+  authDomain: "sojal-pharmacy.firebaseapp.com",
+  projectId: "sojal-pharmacy",
+  storageBucket: "sojal-pharmacy.firebasestorage.app",
+  messagingSenderId: "292767968771",
+  appId: "1:292767968771:web:8a592f13fd2c18cd29a836",
+  measurementId: "G-30H0PP1YPJ",
 };
+
+const app = initializeApp(firebaseConfig);
+try {
+  getAnalytics(app);
+} catch {
+  // Analytics may be blocked in some browsers
+}
+const db = getFirestore(app);
 
 const DEFAULT_ADMIN_CRED = {
   id: "sojal-owner",
   salt: "sph-owner-salt-2026",
-  passHash: "", // Computed lazily on first check via SHA-256
+  passHash: "",
   name: "Owner (Sojal Pharmacy)",
 };
 const DEFAULT_ADMIN_INIT_PASS = "Sojal@2026";
-let ADMIN_CRED = loadJSON(STORAGE_KEYS.adminCred, DEFAULT_ADMIN_CRED);
+let ADMIN_CRED = structuredClone(DEFAULT_ADMIN_CRED);
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_MS = 30 * 1000;
 const ADMIN_SESSION_TTL = 2 * 60 * 60 * 1000;
 const CUSTOMER_SESSION_TTL = 24 * 60 * 60 * 1000;
-const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 700 * 1024; // Kept under Firestore 1 MB document limit
+
 let failedLoginAttempts = 0;
 let lockoutUntil = 0;
-
-async function sha256Hex(text) {
-  const data = new TextEncoder().encode(text);
-  const digest = await crypto.subtle.digest("SHA-256", data);
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-}
-
-async function hashPassword(password, salt) {
-  return sha256Hex(`${salt}:${password}`);
-}
-
-function generateSalt() {
-  const buf = new Uint8Array(12);
-  crypto.getRandomValues(buf);
-  return Array.from(buf)
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-}
-
-function isSafeImageDataUrl(url) {
-  return typeof url === "string" && /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(url);
-}
 
 const DEFAULT_STORE_INFO = {
   dlNumber: "DL-UP-20B/2025/004812 & 21B/2025/004813",
@@ -74,26 +75,38 @@ const DEFAULT_MEDICINES = [
   { id: "m9", name: "Digital Thermometer", category: "Healthcare", batch: "DT2604", expiry: "N/A", price: 220, gst: 18, qty: 14 },
 ];
 
-let storeInfo = loadJSON(STORAGE_KEYS.storeInfo, DEFAULT_STORE_INFO);
-let medicines = loadJSON(STORAGE_KEYS.medicines, DEFAULT_MEDICINES);
-let bills = loadJSON(STORAGE_KEYS.bills, []);
-let users = loadJSON(STORAGE_KEYS.users, []);
-let orders = loadJSON(STORAGE_KEYS.orders, []);
-let session = loadJSON(STORAGE_KEYS.session, null); // null | { role: 'admin'|'customer', id, name, phone, address }
-let cart = []; // Admin POS bill cart
+let storeInfo = structuredClone(DEFAULT_STORE_INFO);
+let medicines = [];
+let bills = [];
+let users = [];
+let orders = [];
+let session = null; // In-memory session (zero localStorage)
+let cart = []; // Admin POS cart
 let orderCart = []; // Customer online order cart
 
-function loadJSON(key, fallback) {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? JSON.parse(raw) : structuredClone(fallback);
-  } catch {
-    return structuredClone(fallback);
-  }
+/* Crypto Helpers */
+async function sha256Hex(text) {
+  const data = new TextEncoder().encode(text);
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
 }
 
-function saveJSON(key, value) {
-  localStorage.setItem(key, JSON.stringify(value));
+async function hashPassword(password, salt) {
+  return sha256Hex(`${salt}:${password}`);
+}
+
+function generateSalt() {
+  const buf = new Uint8Array(12);
+  crypto.getRandomValues(buf);
+  return Array.from(buf)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function isSafeImageDataUrl(url) {
+  return typeof url === "string" && /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(url);
 }
 
 function showToast(msg) {
@@ -119,7 +132,6 @@ function isAdmin() {
   if (!session || session.role !== "admin") return false;
   if (session.createdAt && Date.now() - session.createdAt > ADMIN_SESSION_TTL) {
     session = null;
-    saveJSON(STORAGE_KEYS.session, null);
     return false;
   }
   return true;
@@ -129,7 +141,6 @@ function isCustomer() {
   if (!session || session.role !== "customer") return false;
   if (session.createdAt && Date.now() - session.createdAt > CUSTOMER_SESSION_TTL) {
     session = null;
-    saveJSON(STORAGE_KEYS.session, null);
     return false;
   }
   return true;
@@ -159,6 +170,77 @@ function applyRoleMode() {
   renderStock();
   renderMyOrders();
   renderAdminOrders();
+  renderHistory();
+}
+
+/* Firestore Bootstrap & Real-Time Listeners */
+async function initFirestore() {
+  try {
+    // 1. Seed storeConfig/info if empty
+    const infoRef = doc(db, "storeConfig", "info");
+    const infoSnap = await getDoc(infoRef);
+    if (!infoSnap.exists()) {
+      await setDoc(infoRef, DEFAULT_STORE_INFO);
+    }
+
+    // 2. Seed storeConfig/admin if empty
+    const adminRef = doc(db, "storeConfig", "admin");
+    const adminSnap = await getDoc(adminRef);
+    if (!adminSnap.exists()) {
+      const salt = DEFAULT_ADMIN_CRED.salt;
+      const passHash = await hashPassword(DEFAULT_ADMIN_INIT_PASS, salt);
+      ADMIN_CRED = { id: DEFAULT_ADMIN_CRED.id, salt, passHash, name: DEFAULT_ADMIN_CRED.name };
+      await setDoc(adminRef, ADMIN_CRED);
+    } else {
+      ADMIN_CRED = adminSnap.data();
+    }
+
+    // 3. Seed default medicines if collection is empty
+    const medsSnap = await getDocs(collection(db, "medicines"));
+    if (medsSnap.empty) {
+      await Promise.all(
+        DEFAULT_MEDICINES.map((m) => setDoc(doc(db, "medicines", m.id), { ...m, createdAt: Date.now() }))
+      );
+    }
+  } catch (err) {
+    console.error("Firestore init error:", err);
+    showToast("Could not connect to database. Check Firestore rules.");
+  }
+
+  // Real-time listeners
+  onSnapshot(doc(db, "storeConfig", "info"), (snap) => {
+    if (snap.exists()) {
+      storeInfo = { ...DEFAULT_STORE_INFO, ...snap.data() };
+      renderStoreInfo();
+    }
+  });
+
+  onSnapshot(doc(db, "storeConfig", "admin"), (snap) => {
+    if (snap.exists()) {
+      ADMIN_CRED = snap.data();
+    }
+  });
+
+  onSnapshot(query(collection(db, "medicines"), orderBy("createdAt", "desc")), (snap) => {
+    medicines = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    renderStock();
+  });
+
+  onSnapshot(query(collection(db, "bills"), orderBy("createdAt", "desc")), (snap) => {
+    bills = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    renderHistory();
+  });
+
+  onSnapshot(query(collection(db, "orders"), orderBy("createdAt", "desc")), (snap) => {
+    orders = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    renderMyOrders();
+    renderAdminOrders();
+    renderStock();
+  });
+
+  onSnapshot(collection(db, "users"), (snap) => {
+    users = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  });
 }
 
 /* Render Store Compliance Info + Photos */
@@ -199,17 +281,17 @@ function renderStoreInfo() {
 
 /* Render Medicines Table */
 function renderStock() {
-  const query = document.getElementById("stockSearch").value.trim().toLowerCase();
+  const queryText = document.getElementById("stockSearch").value.trim().toLowerCase();
   const cat = document.getElementById("stockCategoryFilter").value;
   const adminView = isAdmin();
 
   const filtered = medicines.filter((m) => {
     const matchCat = cat === "ALL" || m.category === cat;
     const matchText =
-      !query ||
-      m.name.toLowerCase().includes(query) ||
-      m.category.toLowerCase().includes(query) ||
-      (adminView && m.batch.toLowerCase().includes(query));
+      !queryText ||
+      String(m.name || "").toLowerCase().includes(queryText) ||
+      String(m.category || "").toLowerCase().includes(queryText) ||
+      (adminView && String(m.batch || "").toLowerCase().includes(queryText));
     return matchCat && matchText;
   });
 
@@ -223,11 +305,11 @@ function renderStock() {
         const pillText = m.qty === 0 ? "Out of Stock" : `${m.qty} units`;
         const actions = adminView
           ? `
-            <button type="button" class="btn btn-outline btn-sm" onclick="addMedicineToCart('${m.id}', 1)" ${m.qty === 0 ? "disabled" : ""}>+ Bill</button>
-            <button type="button" class="btn btn-danger-ghost" onclick="removeMedicine('${m.id}')">Remove</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="addMedicineToCart('${escapeHtml(m.id)}', 1)" ${m.qty === 0 ? "disabled" : ""}>+ Bill</button>
+            <button type="button" class="btn btn-danger-ghost" onclick="removeMedicine('${escapeHtml(m.id)}')">Remove</button>
           `
           : `
-            <button type="button" class="btn btn-primary btn-sm" onclick="addToOrderCart('${m.id}')" ${m.qty === 0 ? "disabled" : ""}>
+            <button type="button" class="btn btn-primary btn-sm" onclick="addToOrderCart('${escapeHtml(m.id)}')" ${m.qty === 0 ? "disabled" : ""}>
               ${m.qty === 0 ? "Out of Stock" : "Add to Order"}
             </button>
           `;
@@ -254,7 +336,7 @@ function renderStock() {
   const select = document.getElementById("billMedSelect");
   const available = medicines.filter((m) => m.qty > 0);
   select.innerHTML = available.length
-    ? available.map((m) => `<option value="${m.id}">${escapeHtml(m.name)} — ${formatMoney(m.price)} (Stock: ${m.qty})</option>`).join("")
+    ? available.map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.name)} — ${formatMoney(m.price)} (Stock: ${m.qty})</option>`).join("")
     : `<option value="">No stock available</option>`;
 }
 
@@ -263,11 +345,8 @@ window.addToOrderCart = function (id) {
   const med = medicines.find((m) => m.id === id);
   if (!med || med.qty <= 0) return;
   const existing = orderCart.find((i) => i.id === id);
-  if (existing) {
-    existing.qty += 1;
-  } else {
-    orderCart.push({ id: med.id, name: med.name, price: med.price, qty: 1 });
-  }
+  if (existing) existing.qty += 1;
+  else orderCart.push({ id: med.id, name: med.name, price: med.price, qty: 1 });
   updateOrderCartCount();
   showToast(`${med.name} added to your order cart.`);
 };
@@ -276,9 +355,7 @@ window.updateOrderCartQty = function (id, delta) {
   const item = orderCart.find((i) => i.id === id);
   if (!item) return;
   item.qty += delta;
-  if (item.qty <= 0) {
-    orderCart = orderCart.filter((i) => i.id !== id);
-  }
+  if (item.qty <= 0) orderCart = orderCart.filter((i) => i.id !== id);
   updateOrderCartCount();
   renderOrderCartModal();
 };
@@ -297,9 +374,7 @@ function renderOrderCartModal() {
   container.innerHTML = `
     <div class="table-wrap">
       <table class="data-table">
-        <thead>
-          <tr><th>Medicine</th><th>Price</th><th>Qty</th><th class="text-right">Total</th></tr>
-        </thead>
+        <thead><tr><th>Medicine</th><th>Price</th><th>Qty</th><th class="text-right">Total</th></tr></thead>
         <tbody>
           ${orderCart
             .map(
@@ -309,9 +384,9 @@ function renderOrderCartModal() {
                 <td>${formatMoney(item.price)}</td>
                 <td>
                   <div class="qty-stepper">
-                    <button type="button" onclick="updateOrderCartQty('${item.id}', -1)">-</button>
+                    <button type="button" onclick="updateOrderCartQty('${escapeHtml(item.id)}', -1)">-</button>
                     <span>${item.qty}</span>
-                    <button type="button" onclick="updateOrderCartQty('${item.id}', 1)">+</button>
+                    <button type="button" onclick="updateOrderCartQty('${escapeHtml(item.id)}', 1)">+</button>
                   </div>
                 </td>
                 <td class="text-right">${formatMoney(item.price * item.qty)}</td>
@@ -328,22 +403,20 @@ function renderOrderCartModal() {
   `;
 }
 
-function placeCustomerOrder() {
-  if (orderCart.length === 0) {
-    showToast("Your cart is empty.");
-    return;
-  }
+async function placeCustomerOrder() {
+  if (orderCart.length === 0) return showToast("Your cart is empty.");
   if (!isCustomer()) {
     closeModal("orderCartModal");
     openAuthModal("signupTab");
-    showToast("Please create a Customer ID or Login to place your order.");
-    return;
+    return showToast("Please create a Customer ID or Login to place your order.");
   }
 
   const total = orderCart.reduce((s, i) => s + i.price * i.qty, 0);
+  const orderId = `ORD-${String(orders.length + 1).padStart(4, "0")}`;
   const order = {
-    orderId: `ORD-${String(orders.length + 1).padStart(4, "0")}`,
+    orderId,
     date: new Date().toLocaleString("en-IN"),
+    createdAt: Date.now(),
     customerId: session.id,
     customerName: session.name,
     phone: session.phone,
@@ -352,15 +425,11 @@ function placeCustomerOrder() {
     total,
     status: "Pending",
   };
-  orders.unshift(order);
-  saveJSON(STORAGE_KEYS.orders, orders);
+  await setDoc(doc(db, "orders", orderId), order);
   orderCart = [];
   updateOrderCartCount();
   closeModal("orderCartModal");
-  renderMyOrders();
-  renderAdminOrders();
-  renderStock();
-  showToast(`Order ${order.orderId} placed successfully!`);
+  showToast(`Order ${orderId} placed successfully!`);
 }
 
 function renderMyOrders() {
@@ -386,15 +455,10 @@ function renderMyOrders() {
     .join("");
 }
 
-window.updateOrderStatus = function (orderId, newStatus) {
+window.updateOrderStatus = async function (orderId, newStatus) {
   if (!isAdmin()) return;
   if (!["Pending", "Confirmed", "Delivered"].includes(newStatus)) return;
-  const ord = orders.find((o) => o.orderId === orderId);
-  if (!ord) return;
-  ord.status = newStatus;
-  saveJSON(STORAGE_KEYS.orders, orders);
-  renderAdminOrders();
-  renderStock();
+  await updateDoc(doc(db, "orders", orderId), { status: newStatus });
   showToast(`Order ${orderId} marked ${newStatus}`);
 };
 
@@ -414,7 +478,7 @@ function renderAdminOrders() {
         <td>${o.items.map((i) => `${escapeHtml(i.name)} (x${i.qty})`).join(", ")}</td>
         <td><strong>${formatMoney(o.total)}</strong></td>
         <td>
-          <select class="status-select" onchange="updateOrderStatus('${o.orderId}', this.value)">
+          <select class="status-select" onchange="updateOrderStatus('${escapeHtml(o.orderId)}', this.value)">
             <option value="Pending" ${o.status === "Pending" ? "selected" : ""}>Pending</option>
             <option value="Confirmed" ${o.status === "Confirmed" ? "selected" : ""}>Confirmed</option>
             <option value="Delivered" ${o.status === "Delivered" ? "selected" : ""}>Delivered</option>
@@ -427,15 +491,13 @@ function renderAdminOrders() {
 }
 
 /* Remove Medicine (Admin) */
-window.removeMedicine = function (id) {
+window.removeMedicine = async function (id) {
   if (!isAdmin()) return;
   const med = medicines.find((m) => m.id === id);
   if (!med) return;
   if (!confirm(`Remove "${med.name}" from stock?`)) return;
-  medicines = medicines.filter((m) => m.id !== id);
+  await deleteDoc(doc(db, "medicines", id));
   cart = cart.filter((c) => c.id !== id);
-  saveJSON(STORAGE_KEYS.medicines, medicines);
-  renderStock();
   renderCart();
   showToast(`Removed ${med.name}`);
 };
@@ -443,16 +505,10 @@ window.removeMedicine = function (id) {
 /* Admin POS Cart */
 window.addMedicineToCart = function (id, qtyToAdd) {
   const med = medicines.find((m) => m.id === id);
-  if (!med || med.qty <= 0) {
-    showToast("Medicine is out of stock.");
-    return;
-  }
+  if (!med || med.qty <= 0) return showToast("Medicine is out of stock.");
   const existing = cart.find((c) => c.id === id);
   const newQty = (existing ? existing.qty : 0) + qtyToAdd;
-  if (newQty > med.qty) {
-    showToast(`Only ${med.qty} units available in stock.`);
-    return;
-  }
+  if (newQty > med.qty) return showToast(`Only ${med.qty} units available in stock.`);
   if (existing) existing.qty = newQty;
   else cart.push({ id: med.id, name: med.name, price: med.price, gst: med.gst, qty: qtyToAdd });
   renderCart();
@@ -495,14 +551,14 @@ function renderCart() {
           <td>${formatMoney(item.price)}</td>
           <td>
             <div class="qty-stepper">
-              <button type="button" onclick="updateCartQty('${item.id}', -1)">-</button>
+              <button type="button" onclick="updateCartQty('${escapeHtml(item.id)}', -1)">-</button>
               <span>${item.qty}</span>
-              <button type="button" onclick="updateCartQty('${item.id}', 1)">+</button>
+              <button type="button" onclick="updateCartQty('${escapeHtml(item.id)}', 1)">+</button>
             </div>
           </td>
           <td>${item.gst}%</td>
           <td>${formatMoney(item.price * item.qty)}</td>
-          <td class="text-right"><button type="button" class="btn btn-danger-ghost" onclick="updateCartQty('${item.id}', -${item.qty})">&times;</button></td>
+          <td class="text-right"><button type="button" class="btn btn-danger-ghost" onclick="updateCartQty('${escapeHtml(item.id)}', -${item.qty})">&times;</button></td>
         </tr>
       `
       )
@@ -515,7 +571,7 @@ function renderCart() {
   document.getElementById("sumTotal").textContent = formatMoney(total);
 }
 
-function generateBill() {
+async function generateBill() {
   if (!isAdmin()) return;
   if (cart.length === 0) return showToast("Add at least one medicine to generate a bill.");
   const customerName = document.getElementById("custName").value.trim() || "Walk-in Customer";
@@ -524,16 +580,20 @@ function generateBill() {
   const paymentMode = document.getElementById("paymentMode").value;
   const totals = calculateTotals();
 
-  cart.forEach((item) => {
-    const med = medicines.find((m) => m.id === item.id);
-    if (med) med.qty = Math.max(0, med.qty - item.qty);
-  });
-  saveJSON(STORAGE_KEYS.medicines, medicines);
+  await Promise.all(
+    cart.map(async (item) => {
+      const med = medicines.find((m) => m.id === item.id);
+      if (med) {
+        await updateDoc(doc(db, "medicines", med.id), { qty: Math.max(0, med.qty - item.qty) });
+      }
+    })
+  );
 
   const invoiceNo = `SPH-${new Date().getFullYear()}-${String(bills.length + 1).padStart(4, "0")}`;
   const bill = {
     invoiceNo,
     date: new Date().toLocaleString("en-IN"),
+    createdAt: Date.now(),
     customerName,
     customerPhone,
     doctorName,
@@ -541,17 +601,14 @@ function generateBill() {
     items: structuredClone(cart),
     ...totals,
   };
-  bills.unshift(bill);
-  saveJSON(STORAGE_KEYS.bills, bills);
+  await setDoc(doc(db, "bills", invoiceNo), bill);
 
   cart = [];
   document.getElementById("custName").value = "";
   document.getElementById("custPhone").value = "";
   document.getElementById("doctorName").value = "";
   document.getElementById("billDiscount").value = "0";
-  renderStock();
   renderCart();
-  renderHistory();
   openInvoice(bill);
   showToast(`Bill ${invoiceNo} generated!`);
 }
@@ -636,12 +693,12 @@ function renderHistory() {
     .join("");
 }
 
-/* File -> Data URL helper (type + size validated) */
+/* File -> Data URL helper (type + size validated for Firestore 1 MB limit) */
 function readFileAsDataURL(file) {
   return new Promise((resolve) => {
     if (!file) return resolve("");
     if (!file.type.startsWith("image/") || file.size > MAX_UPLOAD_BYTES) {
-      showToast("Please upload a valid image under 2 MB.");
+      showToast("Please upload a valid image under 700 KB.");
       return resolve("");
     }
     const reader = new FileReader();
@@ -680,14 +737,13 @@ document.getElementById("stockCategoryFilter").addEventListener("change", render
 document.getElementById("billDiscount").addEventListener("input", renderCart);
 
 document.getElementById("openAuthBtn").addEventListener("click", () => openAuthModal("loginTab"));
-
-/* Secret keyboard shortcut for Owner Admin Login: Ctrl + Shift + A */
 document.addEventListener("keydown", (e) => {
   if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "a") {
     e.preventDefault();
     openAuthModal("loginTab");
   }
 });
+
 document.getElementById("openOrderCartBtn").addEventListener("click", () => {
   renderOrderCartModal();
   openModal("orderCartModal");
@@ -696,13 +752,11 @@ document.getElementById("placeOrderBtn").addEventListener("click", placeCustomer
 
 document.getElementById("logoutBtn").addEventListener("click", () => {
   session = null;
-  saveJSON(STORAGE_KEYS.session, session);
   applyRoleMode();
   showToast("Logged out successfully.");
 });
 document.getElementById("switchToPublicBtn").addEventListener("click", () => {
   session = null;
-  saveJSON(STORAGE_KEYS.session, session);
   applyRoleMode();
   showToast("Switched back to Public View.");
 });
@@ -720,14 +774,8 @@ document.getElementById("changePassForm").addEventListener("submit", async (e) =
   const salt = ADMIN_CRED.salt || DEFAULT_ADMIN_CRED.salt;
   const expectedHash = ADMIN_CRED.passHash || (await hashPassword(DEFAULT_ADMIN_INIT_PASS, salt));
   const currentHash = await hashPassword(currentPass, salt);
-  if (currentHash !== expectedHash) {
-    showToast("Current password is incorrect.");
-    return;
-  }
-  if (newPass !== confirmPass) {
-    showToast("New passwords do not match.");
-    return;
-  }
+  if (currentHash !== expectedHash) return showToast("Current password is incorrect.");
+  if (newPass !== confirmPass) return showToast("New passwords do not match.");
 
   const nextSalt = generateSalt();
   ADMIN_CRED = {
@@ -736,38 +784,30 @@ document.getElementById("changePassForm").addEventListener("submit", async (e) =
     passHash: await hashPassword(newPass, nextSalt),
     name: ADMIN_CRED.name,
   };
-  saveJSON(STORAGE_KEYS.adminCred, ADMIN_CRED);
+  await setDoc(doc(db, "storeConfig", "admin"), ADMIN_CRED);
   e.target.reset();
   closeModal("changePassModal");
-  showToast("Admin ID & Password updated successfully!");
+  showToast("Admin ID & Password updated!");
 });
 
 document.getElementById("loginForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   if (Date.now() < lockoutUntil) {
     const secs = Math.ceil((lockoutUntil - Date.now()) / 1000);
-    showToast(`Too many attempts. Try again in ${secs}s.`);
-    return;
+    return showToast(`Too many attempts. Try again in ${secs}s.`);
   }
 
   const id = document.getElementById("loginId").value.trim();
   const pass = document.getElementById("loginPass").value;
 
-  // Admin check (SHA-256 salted hash, migrates legacy plaintext if present)
-  if (!ADMIN_CRED.passHash && ADMIN_CRED.pass) {
-    const mSalt = generateSalt();
-    ADMIN_CRED = { id: ADMIN_CRED.id, salt: mSalt, passHash: await hashPassword(ADMIN_CRED.pass, mSalt), name: ADMIN_CRED.name };
-    saveJSON(STORAGE_KEYS.adminCred, ADMIN_CRED);
-  }
   const adminSalt = ADMIN_CRED.salt || DEFAULT_ADMIN_CRED.salt;
   const adminExpected = ADMIN_CRED.passHash || (await hashPassword(DEFAULT_ADMIN_INIT_PASS, adminSalt));
   const adminGiven = await hashPassword(pass, adminSalt);
 
-  if (id.toLowerCase() === ADMIN_CRED.id.toLowerCase() && adminGiven === adminExpected) {
+  if (id.toLowerCase() === String(ADMIN_CRED.id || "").toLowerCase() && adminGiven === adminExpected) {
     failedLoginAttempts = 0;
     lockoutUntil = 0;
     session = { role: "admin", id: ADMIN_CRED.id, name: ADMIN_CRED.name, createdAt: Date.now() };
-    saveJSON(STORAGE_KEYS.session, session);
     e.target.reset();
     closeModal("authModal");
     applyRoleMode();
@@ -775,14 +815,10 @@ document.getElementById("loginForm").addEventListener("submit", async (e) => {
     return;
   }
 
-  const user = users.find((u) => u.phone.toLowerCase() === id.toLowerCase());
+  const user = users.find((u) => String(u.phone || "").toLowerCase() === id.toLowerCase());
   let userOk = false;
-  if (user) {
-    if (user.passHash && user.salt) {
-      userOk = (await hashPassword(pass, user.salt)) === user.passHash;
-    } else if (user.pass) {
-      userOk = user.pass === pass;
-    }
+  if (user && user.passHash && user.salt) {
+    userOk = (await hashPassword(pass, user.salt)) === user.passHash;
   }
 
   if (!user || !userOk) {
@@ -800,7 +836,6 @@ document.getElementById("loginForm").addEventListener("submit", async (e) => {
   failedLoginAttempts = 0;
   lockoutUntil = 0;
   session = { role: "customer", id: user.id, name: user.name, phone: user.phone, address: user.address, createdAt: Date.now() };
-  saveJSON(STORAGE_KEYS.session, session);
   e.target.reset();
   closeModal("authModal");
   applyRoleMode();
@@ -813,17 +848,15 @@ document.getElementById("signupForm").addEventListener("submit", async (e) => {
   const phone = document.getElementById("suPhone").value.trim();
   const address = document.getElementById("suAddress").value.trim();
   const pass = document.getElementById("suPass").value;
-  if (users.some((u) => u.phone.toLowerCase() === phone.toLowerCase())) {
-    showToast("Account with this mobile/email already exists. Please login.");
-    return;
+  if (users.some((u) => String(u.phone || "").toLowerCase() === phone.toLowerCase())) {
+    return showToast("Account with this mobile/email already exists. Please login.");
   }
   const salt = generateSalt();
   const passHash = await hashPassword(pass, salt);
-  const user = { id: `u${Date.now()}`, name, phone, address, salt, passHash };
-  users.push(user);
-  saveJSON(STORAGE_KEYS.users, users);
-  session = { role: "customer", id: user.id, name, phone, address, createdAt: Date.now() };
-  saveJSON(STORAGE_KEYS.session, session);
+  const userId = `u${Date.now()}`;
+  const user = { id: userId, name, phone, address, salt, passHash, createdAt: Date.now() };
+  await setDoc(doc(db, "users", userId), user);
+  session = { role: "customer", id: userId, name, phone, address, createdAt: Date.now() };
   e.target.reset();
   closeModal("authModal");
   applyRoleMode();
@@ -831,10 +864,12 @@ document.getElementById("signupForm").addEventListener("submit", async (e) => {
 });
 
 document.getElementById("openAddMedBtn").addEventListener("click", () => openModal("addMedModal"));
-document.getElementById("addMedForm").addEventListener("submit", (e) => {
+document.getElementById("addMedForm").addEventListener("submit", async (e) => {
   e.preventDefault();
+  if (!isAdmin()) return;
+  const id = `m${Date.now()}`;
   const med = {
-    id: `m${Date.now()}`,
+    id,
     name: document.getElementById("medName").value.trim(),
     category: document.getElementById("medCategory").value,
     batch: document.getElementById("medBatch").value.trim(),
@@ -842,16 +877,16 @@ document.getElementById("addMedForm").addEventListener("submit", (e) => {
     price: Number(document.getElementById("medPrice").value),
     qty: Number(document.getElementById("medQty").value),
     gst: Number(document.getElementById("medGst").value),
+    createdAt: Date.now(),
   };
-  medicines.unshift(med);
-  saveJSON(STORAGE_KEYS.medicines, medicines);
+  await setDoc(doc(db, "medicines", id), med);
   e.target.reset();
   closeModal("addMedModal");
-  renderStock();
   showToast(`${med.name} added to stock.`);
 });
 
 document.getElementById("editStoreInfoBtn").addEventListener("click", () => {
+  if (!isAdmin()) return;
   document.getElementById("inputDlNumber").value = storeInfo.dlNumber;
   document.getElementById("inputDlValid").value = storeInfo.dlValid;
   document.getElementById("inputAddress").value = storeInfo.address;
@@ -865,6 +900,7 @@ document.getElementById("editStoreInfoBtn").addEventListener("click", () => {
 
 document.getElementById("storeInfoForm").addEventListener("submit", async (e) => {
   e.preventDefault();
+  if (!isAdmin()) return;
   const dlFile = document.getElementById("inputDlPhoto").files?.[0];
   const pharmFile = document.getElementById("inputPharmPhoto").files?.[0];
   const dlPhoto = dlFile ? await readFileAsDataURL(dlFile) : storeInfo.dlPhoto;
@@ -882,8 +918,7 @@ document.getElementById("storeInfoForm").addEventListener("submit", async (e) =>
     phone: document.getElementById("inputPhone").value.trim(),
     timing: document.getElementById("inputTiming").value.trim(),
   };
-  saveJSON(STORAGE_KEYS.storeInfo, storeInfo);
-  renderStoreInfo();
+  await setDoc(doc(db, "storeConfig", "info"), storeInfo);
   closeModal("storeInfoModal");
   showToast("Licence, pharmacist details & photos updated.");
 });
@@ -905,9 +940,9 @@ document.getElementById("clearBillBtn").addEventListener("click", () => {
 
 document.getElementById("generateBillBtn").addEventListener("click", generateBill);
 
-/* Initial Render */
+/* Initial Render & Connect to Firestore */
 renderStoreInfo();
 applyRoleMode();
 renderCart();
-renderHistory();
 updateOrderCartCount();
+initFirestore();
