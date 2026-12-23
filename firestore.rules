@@ -1,0 +1,196 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: medicines/{medId}
+    //   - id: string (optional, <= 100 chars)
+    //   - name: string (required, 1..120 chars)
+    //   - category: string (required, 1..60 chars)
+    //   - batch: string (optional, <= 40 chars)
+    //   - expiry: string (optional, <= 20 chars)
+    //   - price: number (required, >= 0, <= 1000000)
+    //   - gst: number (optional, >= 0, <= 100)
+    //   - qty: number (required, >= 0, <= 1000000)
+    //   - createdAt: number | timestamp (optional)
+    //
+    // Document: storeConfig/info
+    //   - dlNumber, dlValid, address, pharmName, pharmReg, pharmQual,
+    //     phone, timing: string (bounded length)
+    //   - dlPhoto, pharmPhoto: string (optional base64 data URL or URL, <= 950000 chars)
+    //
+    // Collection: bills/{billId}
+    //   - Admin-only POS billing records.
+    //
+    // Collection: orders/{orderId}
+    //   - Publicly creatable by customers placing orders (status locked to 'Pending').
+    //   - Admin-only read, update, and delete.
+    //   - items: list (required, 1..50 items)
+    //   - total: number (required, >= 0, <= 1000000)
+    //   - status: string (required, must be 'Pending' on create)
+    //   - customerName, customerPhone, address, notes, userId, orderNumber: optional bounded fields
+    //   - createdAt: number | timestamp (optional)
+    //
+    // Collection: users/{userId}
+    //   - Customer signup documents (minimal fields on create, no role escalation).
+    //   - Admin-only read, update, and delete to protect PII.
+    //
+    // All other paths (including storeConfig/admin): Denied by default.
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Authenticated Admin check.
+    // NOTE: In production, restrict this further to a Firebase Auth custom claim
+    // (e.g., request.auth.token.admin == true) or verified admin email so that
+    // only owner/staff accounts can manage inventory, orders, and bills.
+    function isAdmin() {
+      return request.auth != null;
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() > 0 && val.size() <= maxLen;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidNumber(val, minVal, maxVal) {
+      return val is number && val >= minVal && val <= maxVal;
+    }
+
+    function isValidTimestampOrMillis(data, field) {
+      return !(field in data) || data[field] is timestamp || (data[field] is number && data[field] > 0);
+    }
+
+    // ===============================================================
+    // Domain Validators (used in both create and update)
+    // ===============================================================
+
+    function isValidMedicine(data) {
+      return data.keys().hasOnly(['id', 'name', 'category', 'batch', 'expiry', 'price', 'gst', 'qty', 'createdAt']) &&
+             data.keys().hasAll(['name', 'category', 'price', 'qty']) &&
+             isOptionalString(data, 'id', 100) &&
+             isNonEmptyString(data.name, 120) &&
+             isNonEmptyString(data.category, 60) &&
+             isOptionalString(data, 'batch', 40) &&
+             isOptionalString(data, 'expiry', 20) &&
+             isValidNumber(data.price, 0, 1000000) &&
+             (!( 'gst' in data ) || isValidNumber(data.gst, 0, 100)) &&
+             isValidNumber(data.qty, 0, 1000000) &&
+             isValidTimestampOrMillis(data, 'createdAt');
+    }
+
+    function isValidStoreInfo(data) {
+      return data.keys().hasOnly([
+               'dlNumber', 'dlValid', 'dlPhoto', 'address',
+               'pharmName', 'pharmReg', 'pharmQual', 'pharmPhoto',
+               'phone', 'timing'
+             ]) &&
+             isOptionalString(data, 'dlNumber', 120) &&
+             isOptionalString(data, 'dlValid', 60) &&
+             isOptionalString(data, 'dlPhoto', 950000) &&
+             isOptionalString(data, 'address', 300) &&
+             isOptionalString(data, 'pharmName', 120) &&
+             isOptionalString(data, 'pharmReg', 80) &&
+             isOptionalString(data, 'pharmQual', 120) &&
+             isOptionalString(data, 'pharmPhoto', 950000) &&
+             isOptionalString(data, 'phone', 40) &&
+             isOptionalString(data, 'timing', 120);
+    }
+
+    function isValidOrderCreate(data) {
+      return data.keys().hasOnly([
+               'id', 'orderNumber', 'userId', 'customerName', 'customerPhone',
+               'address', 'notes', 'items', 'subtotal', 'total', 'status', 'createdAt'
+             ]) &&
+             data.keys().hasAll(['items', 'total', 'status']) &&
+             data.items is list && data.items.size() > 0 && data.items.size() <= 50 &&
+             isValidNumber(data.total, 0, 1000000) &&
+             (!( 'subtotal' in data ) || isValidNumber(data.subtotal, 0, 1000000)) &&
+             data.status == 'Pending' &&
+             isOptionalString(data, 'id', 100) &&
+             isOptionalString(data, 'orderNumber', 60) &&
+             isOptionalString(data, 'userId', 128) &&
+             isOptionalString(data, 'customerName', 120) &&
+             isOptionalString(data, 'customerPhone', 30) &&
+             isOptionalString(data, 'address', 300) &&
+             isOptionalString(data, 'notes', 500) &&
+             isValidTimestampOrMillis(data, 'createdAt');
+    }
+
+    function isValidOrderUpdate(data) {
+      return data.keys().hasOnly([
+               'id', 'orderNumber', 'userId', 'customerName', 'customerPhone',
+               'address', 'notes', 'items', 'subtotal', 'total', 'status', 'createdAt', 'updatedAt'
+             ]) &&
+             data.items is list && data.items.size() > 0 && data.items.size() <= 50 &&
+             isValidNumber(data.total, 0, 1000000) &&
+             data.status in ['Pending', 'Confirmed', 'Dispatched', 'Delivered', 'Completed', 'Cancelled'] &&
+             isValidTimestampOrMillis(data, 'createdAt') &&
+             isValidTimestampOrMillis(data, 'updatedAt');
+    }
+
+    function isValidUserSignup(data) {
+      return data.keys().hasOnly(['id', 'name', 'phone', 'email', 'address', 'salt', 'passHash', 'role', 'createdAt']) &&
+             data.keys().hasAll(['name', 'phone']) &&
+             isOptionalString(data, 'id', 128) &&
+             isNonEmptyString(data.name, 120) &&
+             isNonEmptyString(data.phone, 30) &&
+             isOptionalString(data, 'email', 160) &&
+             isOptionalString(data, 'address', 300) &&
+             isOptionalString(data, 'salt', 128) &&
+             isOptionalString(data, 'passHash', 128) &&
+             (!( 'role' in data ) || data.role == 'customer') &&
+             isValidTimestampOrMillis(data, 'createdAt');
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Public catalog of medicines (read stock & prices); Admin-only writes
+    match /medicines/{medId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidMedicine(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Public store compliance info (drug licence & registered pharmacist)
+    match /storeConfig/info {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidStoreInfo(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Admin-only POS bills
+    match /bills/{billId} {
+      allow read, write: if isAdmin();
+    }
+
+    // Customer orders: anyone may submit a valid Pending order; Admin manages lifecycle
+    match /orders/{orderId} {
+      allow create: if isValidOrderCreate(request.resource.data);
+      allow read, delete: if isAdmin();
+      allow update: if isAdmin() && isValidOrderUpdate(request.resource.data);
+    }
+
+    // Customer accounts: minimal validated signup create only; Admin-only read/update/delete
+    // to prevent PII exposure and privilege escalation
+    match /users/{userId} {
+      allow create: if isValidUserSignup(request.resource.data);
+      allow read, update, delete: if isAdmin();
+    }
+
+    // Default deny all other collections and documents (including storeConfig/admin)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
