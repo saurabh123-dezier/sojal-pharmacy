@@ -88,7 +88,26 @@ let medicines = [];
 let bills = [];
 let users = [];
 let orders = [];
-let session = null; // In-memory session (zero localStorage)
+let session = loadSession(); // Persists across page refresh via sessionStorage (no localStorage)
+
+function loadSession() {
+  try {
+    const raw = sessionStorage.getItem("sph_session");
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveSession(next) {
+  session = next;
+  try {
+    if (next) sessionStorage.setItem("sph_session", JSON.stringify(next));
+    else sessionStorage.removeItem("sph_session");
+  } catch {
+    // ignore storage errors
+  }
+}
 let cart = []; // Admin POS cart
 let orderCart = []; // Customer online order cart
 
@@ -215,18 +234,18 @@ async function initFirestore() {
     showToast("Could not connect to database. Check Firestore rules.");
   }
 
-  // Listen for Firebase Auth state (Admin Login / Logout)
+  // Listen for Firebase Auth state (Admin Login / Logout — persists across refresh)
   onAuthStateChanged(auth, (fbUser) => {
     if (fbUser) {
-      session = {
+      saveSession({
         role: "admin",
         id: fbUser.uid,
         name: fbUser.email || "Owner (Sojal Pharmacy)",
         createdAt: Date.now(),
-      };
+      });
       applyRoleMode();
     } else if (session?.role === "admin") {
-      session = null;
+      saveSession(null);
       applyRoleMode();
     }
   });
@@ -787,7 +806,7 @@ document.getElementById("logoutBtn").addEventListener("click", async () => {
   if (auth.currentUser) {
     await signOut(auth);
   }
-  session = null;
+  saveSession(null);
   applyRoleMode();
   showToast("Logged out successfully.");
 });
@@ -795,7 +814,7 @@ document.getElementById("switchToPublicBtn").addEventListener("click", async () 
   if (auth.currentUser) {
     await signOut(auth);
   }
-  session = null;
+  saveSession(null);
   applyRoleMode();
   showToast("Switched back to Public View.");
 });
@@ -867,7 +886,7 @@ document.getElementById("loginForm").addEventListener("submit", async (e) => {
 
   failedLoginAttempts = 0;
   lockoutUntil = 0;
-  session = { role: "customer", id: user.id, name: user.name, phone: user.phone, address: user.address, createdAt: Date.now() };
+  saveSession({ role: "customer", id: user.id, name: user.name, phone: user.phone, address: user.address, createdAt: Date.now() });
   e.target.reset();
   closeModal("authModal");
   applyRoleMode();
@@ -888,7 +907,7 @@ document.getElementById("signupForm").addEventListener("submit", async (e) => {
   const userId = `u${Date.now()}`;
   const user = { id: userId, name, phone, address, salt, passHash, createdAt: Date.now() };
   await setDoc(doc(db, "users", userId), user);
-  session = { role: "customer", id: userId, name, phone, address, createdAt: Date.now() };
+  saveSession({ role: "customer", id: userId, name, phone, address, createdAt: Date.now() });
   e.target.reset();
   closeModal("authModal");
   applyRoleMode();
