@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=4" />
+  <link rel="stylesheet" href="styles.css?v=5" />
 </head>
 <body class="mode-public">
   <!-- Top Offer Ribbon (Soft Mint) -->
@@ -631,8 +631,14 @@
     </div>
   </div>
 
+  <!-- Full-Page Drug Licence Photo Lightbox -->
+  <div class="photo-lightbox" id="photoLightbox" hidden role="dialog" aria-modal="true" aria-label="Drug Licence Photo">
+    <button type="button" class="photo-lightbox-close" id="closePhotoLightbox" aria-label="Close">&times;</button>
+    <img id="lightboxImg" src="" alt="Drug Licence Full View" />
+  </div>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="app.js?v=8"></script>
+  <script type="module" src="app.js?v=9"></script>
 </body>
 </html>

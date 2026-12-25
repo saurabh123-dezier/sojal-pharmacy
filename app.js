@@ -997,3 +997,29 @@ applyRoleMode();
 renderCart();
 updateOrderCartCount();
 initFirestore();
+
+/* Drug Licence Photo Full-Page Lightbox */
+const dlPhotoEl = document.getElementById("displayDlPhoto");
+const photoLightbox = document.getElementById("photoLightbox");
+const lightboxImg = document.getElementById("lightboxImg");
+
+if (dlPhotoEl && photoLightbox && lightboxImg) {
+  dlPhotoEl.addEventListener("click", () => {
+    if (!dlPhotoEl.hidden && isSafeImageDataUrl(dlPhotoEl.src)) {
+      lightboxImg.src = dlPhotoEl.src;
+      photoLightbox.hidden = false;
+    }
+  });
+
+  document.getElementById("closePhotoLightbox")?.addEventListener("click", () => {
+    photoLightbox.hidden = true;
+    lightboxImg.src = "";
+  });
+
+  photoLightbox.addEventListener("click", (e) => {
+    if (e.target === photoLightbox) {
+      photoLightbox.hidden = true;
+      lightboxImg.src = "";
+    }
+  });
+}
